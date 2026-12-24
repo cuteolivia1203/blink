@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Blink</title>
 <meta name="description" content="Catch a thought before it slips away">
-<meta name="theme-color" content="#FAF9F6">
+<meta name="theme-color" content="#E9E6DD">
 <meta name="color-scheme" content="light">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,6 +20,7 @@
 <body>
 <svg hidden>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.4 4.2a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8 4 20zM14.5 6.1l3.4 3.4"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 7.500V5h14v2.500M12 5v14M9 19h6"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7.5h3.2L9 5h6l1.8 2.500H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.500a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.500"/></symbol>
   <symbol id="i-vid" viewBox="0 0 24 24"><rect x="3" y="6" width="12.500" height="12" rx="2"/><path d="M15.500 10.500L21 7.500v9l-5.500-3"/></symbol>
@@ -53,7 +54,8 @@
       <button id="add" aria-label="Add" disabled><svg><use href="#i-up"/></svg></button>
     </form>
     <div class="tools">
-      <button data-new="ink"><svg><use href="#i-pen"/></svg>Write</button>
+      <button data-new="type"><svg><use href="#i-type"/></svg>Type</button>
+      <button data-new="ink"><svg><use href="#i-pen"/></svg>Draw</button>
       <button data-new="voice"><svg><use href="#i-mic"/></svg>Voice</button>
       <button data-new="photo"><svg><use href="#i-cam"/></svg>Photo</button>
       <button data-new="video"><svg><use href="#i-vid"/></svg>Video</button>
@@ -86,10 +88,10 @@
   </div>
 </dialog>
 
-<dialog id="d-ink" aria-label="Handwriting">
+<dialog id="d-ink" aria-label="Draw">
   <div class="bar"><button data-close autofocus>Cancel</button><button id="k-save" class="strong">Add</button></div>
   <canvas id="k-canvas" aria-label="Drawing area"></canvas>
-  <div class="inkbar"><div id="k-colors" class="swatches"></div><button id="k-width">Thin</button><button id="k-undo">Undo</button><button id="k-clear">Clear</button></div>
+  <div class="inkbar"><div id="k-colors" class="swatches"></div><div id="k-width" class="pens"><button data-v="6" aria-label="Medium pen" style="--d:9px"></button><button data-v="11" aria-label="Bold pen" style="--d:16px"></button></div><button id="k-undo">Undo</button><button id="k-clear">Clear</button></div>
 </dialog>
 
 <dialog id="d-voice" class="sheet" aria-label="Voice">

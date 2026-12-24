@@ -247,7 +247,7 @@ $('#add').onpointerdown = e => e.preventDefault(); // keep the keyboard open for
 const addWithDraft = files => withDraft(raw => addItem({ ...splitUrl(raw), files }));
 document.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
   const k = b.dataset.new;
-  if (k === 'ink') openInk(); else if (k === 'voice') openVoice(); else if (k === 'link') openLink(); else $('#f-' + k).click();
+  if (k === 'type') draft.focus(); else if (k === 'ink') openInk(); else if (k === 'voice') openVoice(); else if (k === 'link') openLink(); else $('#f-' + k).click();
 });
 for (const k of ['photo', 'video', 'library']) $('#f-' + k).onchange = async e => {
   const files = [...e.target.files].map(f => ({ kind: f.type.startsWith('video') ? 'video' : 'photo', blob: f }));
@@ -315,7 +315,7 @@ $('#e-delete').onclick = editFinish('deleted');
 
 /* ---------- handwriting ---------- */
 const cv = $('#k-canvas'), cx = cv.getContext('2d');
-let strokes = [], stroke = null, inkColor = 'ink', inkW = 3;
+let strokes = [], stroke = null, inkColor = 'ink', inkW = 6;
 for (const [v, [name, c]] of Object.entries(COLORS)) if (['ink', 'blue', 'red'].includes(v)) {
   const b = el('button'); b.dataset.v = v; b.ariaLabel = name; b.style.setProperty('--c', c);
   b.onclick = () => { inkColor = v; press($('#k-colors'), v); }; $('#k-colors').append(b);
@@ -333,23 +333,42 @@ function redraw() {
   if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
   cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, r.width, r.height);
   strokes.forEach(s => drawStroke(cx, s));
-  $('#k-save').disabled = $('#k-undo').disabled = $('#k-clear').disabled = !strokes.length;
+  inkButtons();
 }
+function inkButtons() { $('#k-save').disabled = $('#k-undo').disabled = $('#k-clear').disabled = !strokes.length; }
 function openInk() { strokes = []; stroke = null; $('#d-ink').showModal(); redraw(); }
+// While drawing, only the newest piece of the line is painted, so long notes stay as quick as short ones.
+function inkTo(x, y, last) {
+  const p = stroke.pts, a = p.at(-1);
+  if (Math.hypot(x - a[0], y - a[1]) < (last ? .5 : 2)) return;
+  p.push(last ? [x, y] : [a[0] + (x - a[0]) * .7, a[1] + (y - a[1]) * .7]); // a light pull evens out finger wobble
+  const n = p.length, b = p[n - 1], from = n > 2 ? [(p[n - 3][0] + a[0]) / 2, (p[n - 3][1] + a[1]) / 2] : a;
+  cx.strokeStyle = stroke.color; cx.lineWidth = stroke.w; cx.lineCap = cx.lineJoin = 'round';
+  cx.beginPath(); cx.moveTo(...from); cx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  if (last) cx.lineTo(...b);
+  cx.stroke();
+}
 cv.onpointerdown = e => {
   if (stroke) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {}
-  stroke = { id: e.pointerId, color: COLORS[inkColor][1], w: inkW, pts: [[e.offsetX, e.offsetY]] }; strokes.push(stroke); redraw();
+  const r = cv.getBoundingClientRect();
+  stroke = { id: e.pointerId, box: r, color: COLORS[inkColor][1], w: inkW, pts: [[e.clientX - r.left, e.clientY - r.top]] };
+  strokes.push(stroke); drawStroke(cx, stroke); inkButtons();
 };
 cv.onpointermove = e => {
   if (!stroke || e.pointerId !== stroke.id) return;
-  const r = cv.getBoundingClientRect(), more = e.getCoalescedEvents?.() || [];
-  for (const p of more.length ? more : [e]) stroke.pts.push([p.clientX - r.left, p.clientY - r.top]);
-  redraw();
+  const more = e.getCoalescedEvents?.() || [];
+  for (const p of more.length ? more : [e]) inkTo(p.clientX - stroke.box.left, p.clientY - stroke.box.top);
 };
-cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId === stroke?.id) stroke = null; };
+cv.onpointerup = cv.onpointercancel = e => {
+  if (e.pointerId !== stroke?.id) return;
+  if (e.type === 'pointerup') inkTo(e.clientX - stroke.box.left, e.clientY - stroke.box.top, true);
+  stroke = null; redraw();
+};
+cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // no magnifier or text selection on iPhone
 $('#k-undo').onclick = () => { strokes.pop(); redraw(); };
 $('#k-clear').onclick = () => { strokes = []; redraw(); };
-$('#k-width').onclick = e => { inkW = inkW === 3 ? 7 : 3; e.target.textContent = inkW === 3 ? 'Thin' : 'Thick'; };
+press($('#k-width'), String(inkW));
+$('#k-width').onclick = e => { const v = e.target.dataset.v; if (v) { inkW = +v; press($('#k-width'), v); } };
 $('#k-save').onclick = async () => {
   const xs = strokes.flatMap(s => s.pts.map(p => p[0])), ys = strokes.flatMap(s => s.pts.map(p => p[1])), pad = 12;
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad, w = Math.max(...xs) - x + pad, h = Math.max(...ys) - y + pad;
@@ -531,4 +550,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) commi
   render();
   if (matchMedia('(pointer:fine)').matches) draft.focus();
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+if ('serviceWorker' in navigator) {
+  const had = navigator.serviceWorker.controller; // show a new version right away, unless something is being written
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !g && !draft.value && !document.querySelector('dialog[open]')) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(console.error);
+}
