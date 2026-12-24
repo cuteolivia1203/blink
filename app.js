@@ -461,7 +461,7 @@ async function buildBackup() {
     parts.push(JSON.stringify({ item: it }) + '\n');
     for (const m of it.media) { const b = await getBlob(m.id); if (b) parts.push(new Blob([JSON.stringify({ media: m.id, data: await toData(b) }) + '\n'])); }
   }
-  return new File(parts, `quick-note-${new Date().toLocaleDateString('sv')}.txt`, { type: 'text/plain' });
+  return new File(parts, `blink-backup-${new Date().toLocaleDateString('sv')}.txt`, { type: 'text/plain' });
 }
 $('#s-backup').onclick = async () => {
   const b = $('#s-backup');

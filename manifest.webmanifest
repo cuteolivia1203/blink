@@ -1,6 +1,6 @@
 {
-  "name": "Quick Note",
-  "short_name": "Quick Note",
+  "name": "Blink",
+  "short_name": "Blink",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
