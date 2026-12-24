@@ -1,0 +1,533 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const icon = id => { const t = document.createElement('template'); t.innerHTML = `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`; return t.content.firstChild; };
+
+const FONTS = { sans: ['黑體', 'var(--sans)'], serif: ['明體', '"Noto Serif TC","Songti TC",serif'], kai: ['楷體', '"LXGW WenKai TC","Kaiti TC",serif'], round: ['圓體', '"Chiron GoRound TC",ui-rounded,var(--sans)'] };
+const SIZES = { s: ['小', 15], m: ['中', 18], l: ['大', 22], xl: ['特大', 28] };
+const COLORS = { ink: ['黑', '#222222'], gray: ['灰', '#6A6862'], blue: ['藍', '#2743A6'], green: ['綠', '#2F6B47'], red: ['紅', '#B3402E'], purple: ['紫', '#70458A'] };
+const own = (o, k, d) => Object.hasOwn(o, k) ? o[k] : o[d];
+const css = s => ({ fontFamily: own(FONTS, s?.font, 'sans')[1], fontSize: own(SIZES, s?.size, 'm')[1] + 'px', color: own(COLORS, s?.color, 'ink')[1] });
+
+/* ---------- storage ---------- */
+let db;
+const openDB = () => new Promise((ok, no) => {
+  const r = indexedDB.open('quick-note', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('items', { keyPath: 'id' }); r.result.createObjectStore('media', { keyPath: 'id' }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+// Runs fn inside one transaction and resolves only when it has committed.
+const tx = (mode, fn) => new Promise((ok, no) => {
+  const t = db.transaction(['items', 'media'], mode);
+  const r = fn(t.objectStore('items'), t.objectStore('media'));
+  t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error);
+});
+const prefs = Object.assign({ tab: 'todo', style: { font: 'sans', size: 'm', color: 'ink' }, backup: 0 }, JSON.parse(localStorage.getItem('prefs') || '{}'));
+const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let items = [];
+const active = cat => items.filter(i => i.status === 'active' && i.cat === cat).sort((a, b) => b.order - a.order);
+const failed = e => { console.error(e); toast(e?.name === 'QuotaExceededError' ? '手機空間不足，沒有存成功' : '沒有存成功，請再試一次'); };
+const save = async (...list) => { try { await tx('readwrite', s => { list.forEach(i => s.put(i)); }); return true; } catch (e) { failed(e); return false; } };
+const purge = i => tx('readwrite', (s, m) => { s.delete(i.id); i.media.forEach(x => m.delete(x.id)); }).then(() => { items = items.filter(x => x !== i); }).catch(failed);
+
+async function addItem({ text = '', url = '', files = [] }) {
+  const media = [], blobs = [];
+  for (const f of files) {
+    const id = uid();
+    media.push({ id, kind: f.kind, thumb: await makeThumb(f), secs: f.secs || 0 });
+    blobs.push({ id, blob: f.blob });
+  }
+  const it = { id: uid(), cat: prefs.tab, text, url, media, style: { ...prefs.style }, qty: '', shop: '', status: 'active', created: Date.now(), done: 0, order: Math.max(0, ...items.map(i => i.order)) + 1 };
+  try { await tx('readwrite', (s, m) => { s.put(it); blobs.forEach(b => m.put(b)); }); }
+  catch (e) { failed(e); return false; }
+  items.push(it); render(); $('#scroll').scrollTop = 0;
+  navigator.storage?.persist?.().catch(() => {});
+  return true;
+}
+
+/* ---------- thumbnails ---------- */
+function shrink(src, w, h, type = 'image/jpeg', max = 420) {
+  const k = Math.min(1, max / Math.max(w, h)), c = el('canvas');
+  c.width = Math.max(1, w * k); c.height = Math.max(1, h * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL(type, .8);
+}
+async function makeThumb({ kind, blob }) {
+  if (kind === 'audio') return '';
+  const url = URL.createObjectURL(blob);
+  try {
+    if (kind === 'video') return await new Promise(ok => {
+      const v = el('video'); v.muted = v.playsInline = true; v.preload = 'auto';
+      const stop = r => { clearTimeout(t); ok(r); }, t = setTimeout(() => stop(''), 4000);
+      v.onloadeddata = () => { v.currentTime = Math.min(.1, v.duration || 0); };
+      v.onseeked = () => { try { stop(shrink(v, v.videoWidth, v.videoHeight)); } catch { stop(''); } };
+      v.onerror = () => stop(''); v.src = url; v.load();
+    });
+    const i = new Image(); i.src = url; await i.decode();
+    return shrink(i, i.naturalWidth, i.naturalHeight, kind === 'ink' ? 'image/png' : 'image/jpeg', kind === 'ink' ? 700 : 420);
+  } catch { return ''; } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- list ---------- */
+const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function when(t) {
+  const d = new Date(t), m = (Date.now() - t) / 60000;
+  if (m < 1) return '剛剛';
+  if (m < 60) return `${Math.floor(m)} 分鐘前`;
+  const hm = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (d.toDateString() === new Date().toDateString()) return `今天 ${hm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+function linkEl(url) {
+  const u = safeUrl(url); if (!u) return null;
+  const a = el('a', 'href'); a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.draggable = false;
+  a.append(icon('link'), el('span', '', u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : decodeSafe(u.pathname))));
+  return a;
+}
+const decodeSafe = s => { try { return decodeURIComponent(s); } catch { return s; } };
+function content(it) {
+  const box = el('div', 'main');
+  if (it.text) { const t = el('div', 'text', it.text); Object.assign(t.style, css(it.style)); box.append(t); }
+  if (it.media.length) {
+    const row = el('div', 'thumbs');
+    for (const m of it.media) {
+      const t = el('div', 'thumb ' + m.kind);
+      if (/^data:image\//.test(m.thumb)) { const i = el('img'); i.src = m.thumb; i.alt = { ink: '手寫', photo: '照片', video: '影片' }[m.kind]; i.draggable = false; t.append(i); }
+      if (m.kind === 'video' || m.kind === 'audio') t.append(icon('play'));
+      if (m.kind === 'audio') t.append('錄音 ' + mmss(m.secs));
+      row.append(t);
+    }
+    box.append(row);
+  }
+  const a = linkEl(it.url); if (a) box.append(a);
+  box.append(el('div', 'meta', [it.cat === 'buy' && it.qty, it.cat === 'buy' && it.shop, when(it.status === 'archived' ? it.done : it.created)].filter(Boolean).join('　')));
+  return box;
+}
+function render() {
+  document.querySelectorAll('[data-tab]').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.tab === prefs.tab);
+    b.querySelector('span').textContent = active(b.dataset.tab).length || '';
+  });
+  $('#draft').placeholder = prefs.tab === 'buy' ? '要買什麼？' : '想到什麼？';
+  const list = active(prefs.tab);
+  $('#empty').hidden = list.length > 0;
+  $('#empty').textContent = prefs.tab === 'buy' ? '還沒有要買的東西。\n想到就寫在下面。' : '現在沒有待辦。\n想到什麼就寫在下面。';
+  $('#list').replaceChildren(...list.map(it => {
+    const li = el('li', 'item'); li.dataset.id = it.id;
+    const face = el('div', 'face'); face.tabIndex = 0;
+    const tick = el('button', 'tick'); tick.ariaLabel = '完成並封存'; tick.append(icon('check'));
+    tick.onclick = () => finish(it, 'archived');
+    face.append(tick, content(it));
+    face.onkeydown = e => { if (e.key === 'Enter' && e.target === face) { e.preventDefault(); openEdit(it); } };
+    li.append(el('div', 'under'), face);
+    return li;
+  }));
+}
+
+/* ---------- finish / delete / undo ---------- */
+let toastTimer, pending;
+function toast(text, undo) {
+  clearTimeout(toastTimer); pending?.(); pending = null;
+  const t = $('#toast'); t.firstElementChild.textContent = text; t.lastElementChild.hidden = !undo;
+  t.lastElementChild.onclick = () => { clearTimeout(toastTimer); pending = null; t.hidden = true; undo(); };
+  t.hidden = false;
+  toastTimer = setTimeout(() => { t.hidden = true; pending?.(); pending = null; }, 5000);
+}
+async function finish(it, status) {
+  const before = { status: it.status, done: it.done };
+  it.status = status; it.done = Date.now();
+  if (!await save(it)) { Object.assign(it, before); render(); return; }
+  render();
+  toast(status === 'archived' ? '已完成並封存' : '已刪除', async () => { Object.assign(it, before); await save(it); render(); renderArchive(); });
+  // Deleted items stay in storage, marked, until the undo window has passed; leftovers are cleared at next start.
+  if (status === 'deleted') pending = () => purge(it);
+}
+
+/* ---------- swipe, long-press sort, tap ---------- */
+let g = null, swallow = false;
+const listEl = $('#list'), scroller = $('#scroll');
+listEl.addEventListener('pointerdown', e => {
+  if (g || !e.isPrimary || e.button) return;
+  const li = e.target.closest('.item'); if (!li) return;
+  swallow = false;
+  g = { id: e.pointerId, li, face: li.querySelector('.face'), x: e.clientX, y: e.clientY, cy: e.clientY, dx: 0, mode: '', target: e.target, t: e.timeStamp };
+  g.timer = setTimeout(startDrag, 380);
+});
+window.addEventListener('pointermove', e => {
+  if (!g || e.pointerId !== g.id) return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y; g.cy = e.clientY;
+  if (!g.mode) {
+    if (Math.hypot(dx, dy) < 9) return;
+    clearTimeout(g.timer);
+    if (Math.abs(dx) <= Math.abs(dy)) { swallow = true; g = null; return; }
+    g.mode = 'swipe'; swallow = true;
+    try { g.li.setPointerCapture(g.id); } catch {}
+  }
+  if (g.mode === 'swipe') {
+    g.dx = dx; g.face.style.transform = `translateX(${dx}px)`;
+    g.li.classList.toggle('right', dx > 0); g.li.classList.toggle('left', dx < 0);
+    g.li.firstChild.textContent = dx > 0 ? '完成並封存' : '刪除';
+  } else moveDrag();
+});
+function endGesture(e) {
+  if (!g || e.pointerId !== g.id) return;
+  const s = g; g = null; clearTimeout(s.timer);
+  const it = items.find(i => i.id === s.li.dataset.id);
+  if (s.mode === 'drag') return endDrag(s);
+  if (s.mode === 'swipe') {
+    const w = s.li.offsetWidth, fast = Math.abs(s.dx) / (e.timeStamp - s.t) > .6 && Math.abs(s.dx) > 50;
+    const go = e.type === 'pointerup' && (Math.abs(s.dx) > w * .32 || fast);
+    s.li.classList.add('snap'); s.face.style.transform = go ? `translateX(${Math.sign(s.dx) * w}px)` : '';
+    setTimeout(() => go ? finish(it, s.dx > 0 ? 'archived' : 'deleted') : s.li.classList.remove('snap', 'left', 'right'), 200);
+  } else if (e.type === 'pointerup' && !s.target.closest('a,button')) { swallow = true; openEdit(it); }
+}
+window.addEventListener('pointerup', endGesture);
+window.addEventListener('pointercancel', endGesture);
+listEl.addEventListener('click', e => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true);
+listEl.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (g?.mode) e.preventDefault(); }, { passive: false });
+
+function startDrag() {
+  if (!g) return;
+  g.mode = 'drag'; swallow = true; g.top = g.li.offsetTop; g.scroll = scroller.scrollTop;
+  g.li.classList.add('drag'); navigator.vibrate?.(10);
+  try { g.li.setPointerCapture(g.id); } catch {}
+  const tick = () => {
+    if (g?.mode !== 'drag') return;
+    const r = scroller.getBoundingClientRect(), up = r.top + 60 - g.cy, dn = g.cy - r.bottom + 60;
+    if (up > 0) scroller.scrollTop -= Math.min(12, up / 4); else if (dn > 0) scroller.scrollTop += Math.min(12, dn / 4);
+    if (up > 0 || dn > 0) moveDrag();
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+// Neighbours are moved around the held row, so the touched element never leaves the DOM (iOS would end the touch).
+function moveDrag() {
+  const { li } = g, pos = () => g.top + g.cy - g.y + scroller.scrollTop - g.scroll;
+  let n;
+  while ((n = li.previousElementSibling) && pos() < n.offsetTop + n.offsetHeight / 2) li.after(n);
+  while ((n = li.nextElementSibling) && pos() + li.offsetHeight > n.offsetTop + n.offsetHeight / 2) li.before(n);
+  li.style.transform = `translateY(${pos() - li.offsetTop}px)`;
+}
+async function endDrag(s) {
+  const ids = [...listEl.children].map(l => l.dataset.id), list = ids.map(id => items.find(i => i.id === id));
+  const orders = list.map(i => i.order).sort((a, b) => b - a);
+  list.forEach((i, n) => { i.order = orders[n]; });
+  await save(...list); render();
+}
+
+/* ---------- compose ---------- */
+const draft = $('#draft');
+draft.value = localStorage.getItem('draft') || '';
+function grow() {
+  draft.style.height = 'auto'; draft.style.height = draft.scrollHeight + 'px';
+  $('#add').disabled = !draft.value.trim(); localStorage.setItem('draft', draft.value);
+}
+// The box is emptied before saving so the next note can be typed at once; a failed save puts the words back.
+async function withDraft(add) {
+  const was = draft.value; draft.value = ''; grow();
+  if (await add(was.trim())) return true;
+  draft.value = [was, draft.value].filter(Boolean).join('\n'); grow(); return false;
+}
+// A note that is only a URL, or contains one, gets a tappable link.
+function splitUrl(raw) {
+  const m = raw.match(/https?:\/\/[^\s<>"'，。、）」]+/i);
+  if (!m || !safeUrl(m[0])) return { text: raw, url: '' };
+  return { text: raw.replace(m[0], '').trim(), url: m[0] };
+}
+const submit = () => { if (draft.value.trim()) withDraft(raw => addItem(splitUrl(raw))); };
+draft.oninput = grow;
+draft.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } };
+$('#composer').onsubmit = e => { e.preventDefault(); submit(); };
+$('#add').onpointerdown = e => e.preventDefault(); // keep the keyboard open for the next note
+// Whatever is already typed becomes the caption of the photo, drawing or recording.
+const addWithDraft = files => withDraft(raw => addItem({ ...splitUrl(raw), files }));
+document.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
+  const k = b.dataset.new;
+  if (k === 'ink') openInk(); else if (k === 'voice') openVoice(); else if (k === 'link') openLink(); else $('#f-' + k).click();
+});
+for (const k of ['photo', 'video', 'library']) $('#f-' + k).onchange = async e => {
+  const files = [...e.target.files].map(f => ({ kind: f.type.startsWith('video') ? 'video' : 'photo', blob: f }));
+  e.target.value = '';
+  if (files.length) await addWithDraft(files);
+};
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { prefs.tab = b.dataset.tab; savePrefs(); render(); scroller.scrollTop = 0; });
+
+/* ---------- shared controls ---------- */
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+const press = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+function styleControls(box, style, changed) {
+  box.replaceChildren();
+  for (const [key, title, set] of [['font', '字型', FONTS], ['size', '大小', SIZES], ['color', '顏色', COLORS]]) {
+    const wrap = el('div'), row = el('div', key === 'color' ? 'swatches' : 'seg');
+    for (const [v, [name, val]] of Object.entries(set)) {
+      const b = el('button', '', key === 'color' ? null : name); b.dataset.v = v;
+      if (key === 'color') { b.ariaLabel = name; b.style.setProperty('--c', val); }
+      if (key === 'font') b.style.fontFamily = val;
+      b.onclick = () => { style[key] = v; press(row, v); changed(); };
+      row.append(b);
+    }
+    press(row, style[key]); wrap.append(el('h3', '', title), row); box.append(wrap);
+  }
+}
+
+/* ---------- edit ---------- */
+let cur, urls = [];
+const getBlob = async id => (await tx('readonly', (s, m) => m.get(id)))?.blob;
+async function openEdit(it) {
+  cur = it;
+  const t = $('#e-text'); t.value = it.text;
+  const paint = () => { Object.assign(t.style, css(it.style)); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+  $('#e-qty').value = it.qty; $('#e-shop').value = it.shop;
+  $('#e-buy').hidden = it.cat !== 'buy'; press($('#e-cat'), it.cat);
+  $('#e-link').replaceChildren(...[linkEl(it.url)].filter(Boolean));
+  styleControls($('#e-style'), it.style, paint);
+  $('#e-media').replaceChildren(); $('#d-edit').showModal(); paint(); t.oninput = paint;
+  for (const m of it.media) {
+    const blob = await getBlob(m.id).catch(() => null);
+    if (cur !== it) return;
+    if (!blob) { $('#e-media').append(el('p', 'note', '這個檔案讀不到了')); continue; }
+    const u = URL.createObjectURL(blob); urls.push(u);
+    const n = el(m.kind === 'video' || m.kind === 'audio' ? m.kind : 'img');
+    if (n.tagName === 'IMG') n.alt = m.kind === 'ink' ? '手寫' : '照片'; else { n.controls = true; n.playsInline = true; n.preload = 'metadata'; }
+    n.src = u; $('#e-media').append(n);
+  }
+}
+function commitEdit() {
+  if (!cur) return;
+  cur.text = $('#e-text').value.trim(); cur.qty = $('#e-qty').value.trim(); cur.shop = $('#e-shop').value.trim();
+  return save(cur);
+}
+$('#d-edit').addEventListener('close', async () => {
+  const it = cur; const p = commitEdit(); cur = null;
+  $('#e-media').replaceChildren(); urls.forEach(URL.revokeObjectURL); urls = [];
+  await p; render();
+  if (it && it.status === 'active' && !it.text && !it.url && !it.media.length) finish(it, 'deleted');
+});
+$('#e-cat').onclick = e => { const v = e.target.dataset.v; if (v) { cur.cat = v; press($('#e-cat'), v); $('#e-buy').hidden = v !== 'buy'; } };
+$('#e-top').onclick = () => { cur.order = Math.max(...items.map(i => i.order)) + 1; $('#d-edit').close(); scroller.scrollTop = 0; };
+const editFinish = status => async () => { const it = cur; await commitEdit(); cur = null; $('#d-edit').close(); finish(it, status); };
+$('#e-archive').onclick = editFinish('archived');
+$('#e-delete').onclick = editFinish('deleted');
+
+/* ---------- handwriting ---------- */
+const cv = $('#k-canvas'), cx = cv.getContext('2d');
+let strokes = [], stroke = null, inkColor = 'ink', inkW = 3;
+for (const [v, [name, c]] of Object.entries(COLORS)) if (['ink', 'blue', 'red'].includes(v)) {
+  const b = el('button'); b.dataset.v = v; b.ariaLabel = name; b.style.setProperty('--c', c);
+  b.onclick = () => { inkColor = v; press($('#k-colors'), v); }; $('#k-colors').append(b);
+}
+press($('#k-colors'), inkColor);
+function drawStroke(c, s) {
+  const p = s.pts; c.strokeStyle = c.fillStyle = s.color; c.lineWidth = s.w; c.lineCap = c.lineJoin = 'round'; c.beginPath();
+  if (p.length === 1) { c.arc(p[0][0], p[0][1], s.w / 2, 0, 7); c.fill(); return; }
+  c.moveTo(...p[0]);
+  for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+  c.lineTo(...p.at(-1)); c.stroke();
+}
+function redraw() {
+  const d = devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
+  cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, r.width, r.height);
+  strokes.forEach(s => drawStroke(cx, s));
+  $('#k-save').disabled = $('#k-undo').disabled = $('#k-clear').disabled = !strokes.length;
+}
+function openInk() { strokes = []; stroke = null; $('#d-ink').showModal(); redraw(); }
+cv.onpointerdown = e => {
+  if (stroke) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {}
+  stroke = { id: e.pointerId, color: COLORS[inkColor][1], w: inkW, pts: [[e.offsetX, e.offsetY]] }; strokes.push(stroke); redraw();
+};
+cv.onpointermove = e => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const r = cv.getBoundingClientRect(), more = e.getCoalescedEvents?.() || [];
+  for (const p of more.length ? more : [e]) stroke.pts.push([p.clientX - r.left, p.clientY - r.top]);
+  redraw();
+};
+cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId === stroke?.id) stroke = null; };
+$('#k-undo').onclick = () => { strokes.pop(); redraw(); };
+$('#k-clear').onclick = () => { strokes = []; redraw(); };
+$('#k-width').onclick = e => { inkW = inkW === 3 ? 7 : 3; e.target.textContent = inkW === 3 ? '細' : '粗'; };
+$('#k-save').onclick = async () => {
+  const xs = strokes.flatMap(s => s.pts.map(p => p[0])), ys = strokes.flatMap(s => s.pts.map(p => p[1])), pad = 12;
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad, w = Math.max(...xs) - x + pad, h = Math.max(...ys) - y + pad;
+  const out = el('canvas'); out.width = Math.ceil(w * 2); out.height = Math.ceil(h * 2);
+  const c = out.getContext('2d'); c.scale(2, 2); c.translate(-x, -y); strokes.forEach(s => drawStroke(c, s));
+  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+  if (await addWithDraft([{ kind: 'ink', blob }])) $('#d-ink').close();
+};
+
+/* ---------- voice ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let v = null;
+function openVoice() { $('#d-voice').showModal(); setVoice(SR ? 'text' : 'audio'); }
+function stopVoice() {
+  const s = v; v = null; if (!s) return;
+  clearInterval(s.timer); clearTimeout(s.wait); s.dead = true;
+  try { s.sr?.abort(); } catch {}
+  if (s.rec && s.rec.state !== 'inactive') s.rec.stop();
+  s.stream?.getTracks().forEach(t => t.stop());
+}
+$('#d-voice').addEventListener('close', stopVoice);
+async function setVoice(mode, why = '') {
+  stopVoice();
+  const s = v = { mode, start: 0, chunks: [] };
+  press($('#v-mode'), mode); $('#v-mode').hidden = !SR;
+  const box = $('#v-text'), hint = $('#v-hint');
+  box.hidden = mode !== 'text'; $('#v-time').hidden = mode !== 'audio'; $('#v-time').textContent = '0:00';
+  $('#v-save').disabled = mode === 'audio'; hint.textContent = why;
+  if (mode === 'text') {
+    box.value = '';
+    const r = s.sr = new SR(); r.lang = 'zh-TW'; r.interimResults = r.continuous = true;
+    r.onresult = e => { if (s.dead) return; clearTimeout(s.wait); hint.textContent = ''; box.value = [...e.results].map(x => x[0].transcript).join(''); };
+    r.onerror = e => { if (!s.dead && e.error !== 'aborted' && e.error !== 'no-speech') setVoice('audio', '現在無法轉成文字，已改用錄音。'); };
+    r.onend = () => { if (!s.dead) hint.textContent = box.value ? '可以直接修改文字。' : '沒有聽到聲音。再點一次「轉成文字」重試。'; };
+    s.wait = setTimeout(() => { hint.textContent = '沒有反應？可改用「錄音」，或用鍵盤上的麥克風。'; }, 6000);
+    try { r.start(); } catch { setVoice('audio', '現在無法轉成文字，已改用錄音。'); }
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (s.dead) { stream.getTracks().forEach(t => t.stop()); return; }
+    s.stream = stream; s.rec = new MediaRecorder(stream);
+    s.rec.ondataavailable = e => { if (e.data.size) s.chunks.push(e.data); };
+    s.rec.start(); s.start = Date.now(); $('#v-save').disabled = false;
+    s.timer = setInterval(() => { $('#v-time').textContent = mmss((Date.now() - s.start) / 1000); }, 250);
+  } catch { if (!s.dead) hint.textContent = '沒有麥克風權限。請到 iPhone 的「設定」允許使用麥克風，再試一次。'; }
+}
+$('#v-mode').onclick = e => { if (e.target.dataset.v) setVoice(e.target.dataset.v); };
+$('#v-save').onclick = async () => {
+  const s = v; if (!s) return;
+  if (s.mode === 'text') {
+    const said = $('#v-text').value.trim(); if (!said) { $('#v-hint').textContent = '還沒有文字。'; return; }
+    if (await withDraft(raw => addItem(splitUrl([raw, said].filter(Boolean).join('\n'))))) $('#d-voice').close();
+    return;
+  }
+  $('#v-save').disabled = true; clearInterval(s.timer);
+  const secs = (Date.now() - s.start) / 1000;
+  if (s.rec.state !== 'inactive') await new Promise(r => { s.rec.onstop = r; s.rec.stop(); });
+  if (await addWithDraft([{ kind: 'audio', secs, blob: new Blob(s.chunks, { type: s.rec.mimeType || 'audio/mp4' }) }])) $('#d-voice').close();
+  else $('#v-save').disabled = false;
+};
+
+/* ---------- link ---------- */
+async function openLink() {
+  $('#l-url').value = $('#l-note').value = $('#l-err').textContent = '';
+  const clip = navigator.clipboard?.readText?.(); // must start inside the tap; iPhone shows its own "Paste" bubble
+  $('#d-link').showModal();
+  try { const t = (await clip || '').trim(); if (/^https?:\/\/\S+$/i.test(t) && !$('#l-url').value) $('#l-url').value = t; } catch {}
+}
+$('#l-form').onsubmit = async e => {
+  e.preventDefault();
+  let u = $('#l-url').value.trim(); if (u && !/^[a-z][a-z\d+.-]*:/i.test(u)) u = 'https://' + u;
+  const ok = safeUrl(u);
+  if (!ok || !ok.hostname.includes('.')) { $('#l-err').textContent = '這不是網址，請再檢查一次。'; return; }
+  const note = $('#l-note').value.trim();
+  if (await withDraft(raw => addItem({ text: [raw, note].filter(Boolean).join('\n'), url: ok.href }))) $('#d-link').close();
+};
+
+/* ---------- archive ---------- */
+function renderArchive() {
+  const list = items.filter(i => i.status === 'archived').sort((a, b) => b.done - a.done);
+  $('#a-empty').hidden = list.length > 0;
+  $('#a-list').replaceChildren(...list.map(it => {
+    const li = el('li', 'arch'), ops = el('div', 'ops'), box = content(it); box.style.cssText = 'border:0;padding:0';
+    const back = el('button', '', '移回清單'), del = el('button', 'danger', '永久刪除');
+    back.onclick = async () => { it.status = 'active'; it.done = 0; await save(it); render(); renderArchive(); };
+    del.onclick = async () => {
+      if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = '再點一次確定刪除'; setTimeout(() => { delete del.dataset.sure; del.textContent = '永久刪除'; }, 3000); return; }
+      await purge(it); renderArchive();
+    };
+    ops.append(back, del); li.append(box, ops); return li;
+  }));
+}
+$('#openArchive').onclick = () => { renderArchive(); $('#d-archive').showModal(); };
+
+/* ---------- settings and backup ---------- */
+let backupFile = null;
+function resetBackup() { backupFile = null; $('#s-backup').textContent = '建立備份'; $('#s-last').textContent = prefs.backup ? '上次備份：' + new Date(prefs.backup).toLocaleDateString('zh-TW') : '還沒有備份過。'; }
+$('#openSettings').onclick = () => {
+  const paint = () => { Object.assign($('#s-sample').style, css(prefs.style)); savePrefs(); };
+  styleControls($('#s-style'), prefs.style, paint); paint(); resetBackup(); $('#d-settings').showModal();
+};
+const toData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+// One JSON record per line, so large videos never have to fit in a single string.
+async function buildBackup() {
+  const parts = [JSON.stringify({ app: 'quick-note', v: 1 }) + '\n'];
+  for (const it of items.filter(i => i.status !== 'deleted')) {
+    parts.push(JSON.stringify({ item: it }) + '\n');
+    for (const m of it.media) { const b = await getBlob(m.id); if (b) parts.push(new Blob([JSON.stringify({ media: m.id, data: await toData(b) }) + '\n'])); }
+  }
+  return new File(parts, `quick-note-${new Date().toLocaleDateString('sv')}.txt`, { type: 'text/plain' });
+}
+$('#s-backup').onclick = async () => {
+  const b = $('#s-backup');
+  if (!backupFile) { // iPhone only opens the share sheet straight from a tap, so building and saving are two taps
+    b.disabled = true; b.textContent = '準備中…';
+    try { backupFile = await buildBackup(); b.textContent = '儲存備份檔'; } catch (e) { console.error(e); resetBackup(); $('#s-last').textContent = '備份沒有成功，請再試一次。'; }
+    b.disabled = false; return;
+  }
+  try {
+    if (navigator.canShare?.({ files: [backupFile] })) await navigator.share({ files: [backupFile] });
+    else { const a = el('a'); a.href = URL.createObjectURL(backupFile); a.download = backupFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+    prefs.backup = Date.now(); savePrefs(); resetBackup();
+  } catch (e) { if (e.name !== 'AbortError') $('#s-last').textContent = '備份檔沒有存成功，請再試一次。'; }
+};
+$('#s-restore').onclick = () => $('#f-restore').click();
+const str = x => typeof x === 'string' ? x : '', num = x => Number.isFinite(x) ? x : 0;
+function cleanItem(i) {
+  if (!str(i?.id)) return null;
+  return { id: i.id, cat: i.cat === 'buy' ? 'buy' : 'todo', text: str(i.text), url: safeUrl(i.url) ? i.url : '', qty: str(i.qty), shop: str(i.shop),
+    media: (Array.isArray(i.media) ? i.media : []).filter(m => str(m?.id) && ['ink', 'photo', 'video', 'audio'].includes(m.kind)).map(m => ({ id: m.id, kind: m.kind, thumb: str(m.thumb), secs: num(m.secs) })),
+    style: { font: str(i.style?.font), size: str(i.style?.size), color: str(i.style?.color) },
+    status: i.status === 'archived' ? 'archived' : 'active', created: num(i.created), done: num(i.done), order: num(i.order) };
+}
+$('#f-restore').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const msg = $('#s-last'); msg.textContent = '還原中…';
+  try {
+    const add = [], have = new Set(items.map(i => i.id)), want = new Set(); let head = false, buf = '';
+    const line = async l => {
+      if (!l) return; const o = JSON.parse(l);
+      if (!head) { if (o.app !== 'quick-note') throw Error('format'); head = true; return; }
+      if (o.item) { const i = cleanItem(o.item); if (i && !have.has(i.id)) { have.add(i.id); add.push(i); i.media.forEach(m => want.add(m.id)); } }
+      else if (want.has(o.media) && /^data:/.test(o.data)) { const blob = await (await fetch(o.data)).blob(); await tx('readwrite', (s, m) => { m.put({ id: o.media, blob }); }); }
+    };
+    const rd = f.stream().getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await rd.read(); buf += done ? dec.decode() : dec.decode(value, { stream: true });
+      const ls = buf.split('\n'); buf = done ? '' : ls.pop();
+      for (const l of ls) await line(l);
+      if (done) break;
+    }
+    if (!head) throw Error('format');
+    if (add.length) await tx('readwrite', s => { add.forEach(i => s.put(i)); });
+    items.push(...add); render();
+    msg.textContent = add.length ? `已還原 ${add.length} 項。` : '備份裡的項目都已經在這裡了。';
+  } catch (err) { console.error(err); msg.textContent = err.name === 'QuotaExceededError' ? '手機空間不足，還原沒有完成。' : '這不是可用的備份檔，內容沒有變動。'; }
+};
+
+/* ---------- start ---------- */
+const vv = window.visualViewport;
+function fit() { // keep the input row above the iPhone keyboard
+  document.documentElement.style.setProperty('--vh', vv.height + 'px');
+  $('#app').style.top = vv.offsetTop + 'px';
+  document.body.classList.toggle('typing', innerHeight - vv.height > 120);
+}
+if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
+window.addEventListener('resize', () => { if ($('#d-ink').open) redraw(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) commitEdit(); else if (!g) render(); });
+
+(async () => {
+  grow();
+  try {
+    db = await openDB();
+    items = await tx('readonly', s => s.getAll());
+    for (const i of items.filter(i => i.status === 'deleted')) await purge(i);
+  } catch (e) { console.error(e); toast('無法讀取資料，請關掉私密瀏覽再開一次'); return; }
+  render();
+  if (matchMedia('(pointer:fine)').matches) draft.focus();
+})();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
