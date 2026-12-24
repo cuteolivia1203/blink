@@ -1,5 +1,5 @@
 :root{
-  --bg:#FAF9F6; --card:#fff; --ink:#222; --soft:#6A6862; --line:#E6E3DB; --accent:#2743A6; --done:#3B6B4A; --danger:#B3402E;
+  --bg:#FAF9F6; --card:#fff; --ink:#222; --soft:#6A6862; --line:#E6E3DB; --accent:#1B72D0; --done:#3B6B4A; --danger:#B3402E;
   --sans:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
   --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light;
@@ -112,6 +112,7 @@ label input:focus{border-color:var(--accent)}
 .inkbar>button{min-width:44px;min-height:44px;padding:0 7px;font-size:15px;white-space:nowrap}
 .inkbar .swatches{flex:1;gap:0}
 .inkbar .swatches button{width:38px}
+@media (max-width:365px){.inkbar{padding-left:12px;padding-right:6px}.inkbar .swatches button{width:33px}.inkbar .pens button{width:34px}.inkbar>button{padding:0 4px}}
 .pens{display:flex;margin-right:6px}
 .pens button{width:42px;height:44px;display:grid;place-items:center;border-radius:10px}
 .pens button::before{content:"";width:var(--d);height:var(--d);border-radius:50%;background:var(--ink)}

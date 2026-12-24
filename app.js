@@ -5,7 +5,7 @@ const icon = id => { const t = document.createElement('template'); t.innerHTML =
 
 const FONTS = { sans: ['Sans', 'var(--sans)'], serif: ['Serif', '"Noto Serif TC","Songti TC",serif'], kai: ['Brush', '"LXGW WenKai TC","Kaiti TC",serif'], round: ['Round', '"Chiron GoRound TC",ui-rounded,var(--sans)'] };
 const SIZES = { s: ['Small', 15], m: ['Medium', 18], l: ['Large', 22], xl: ['XL', 28] };
-const COLORS = { ink: ['Black', '#222222'], gray: ['Gray', '#6A6862'], blue: ['Blue', '#2743A6'], green: ['Green', '#2F6B47'], red: ['Red', '#B3402E'], purple: ['Purple', '#70458A'] };
+const COLORS = { ink: ['Black', '#222222'], gray: ['Gray', '#6A6862'], blue: ['Blue', '#1B72D0'], green: ['Green', '#2F6B47'], red: ['Red', '#B3402E'], purple: ['Purple', '#70458A'] };
 const own = (o, k, d) => Object.hasOwn(o, k) ? o[k] : o[d];
 const css = s => ({ fontFamily: own(FONTS, s?.font, 'sans')[1], fontSize: own(SIZES, s?.size, 'm')[1] + 'px', color: own(COLORS, s?.color, 'ink')[1] });
 
@@ -114,7 +114,7 @@ function render() {
   $('#draft').placeholder = prefs.tab === 'buy' ? 'What do you need?' : 'What\'s on your mind?';
   const list = active(prefs.tab);
   $('#empty').hidden = list.length > 0;
-  $('#empty').textContent = prefs.tab === 'buy' ? 'Nothing to buy yet.\nAdd something below.' : 'Nothing to do right now.\nAdd a thought below.';
+  $('#empty').textContent = prefs.tab === 'buy' ? 'Nothing to buy yet.\nAdd something below.' : 'No notes yet.\nAdd a thought below.';
   $('#list').replaceChildren(...list.map(it => {
     const li = el('li', 'item'); li.dataset.id = it.id;
     const face = el('div', 'face'); face.tabIndex = 0;
@@ -316,7 +316,7 @@ $('#e-delete').onclick = editFinish('deleted');
 /* ---------- handwriting ---------- */
 const cv = $('#k-canvas'), cx = cv.getContext('2d');
 let strokes = [], stroke = null, inkColor = 'ink', inkW = 6;
-for (const [v, [name, c]] of Object.entries(COLORS)) if (['ink', 'blue', 'red'].includes(v)) {
+for (const [v, [name, c]] of Object.entries(COLORS)) if (['ink', 'blue', 'green', 'red'].includes(v)) {
   const b = el('button'); b.dataset.v = v; b.ariaLabel = name; b.style.setProperty('--c', c);
   b.onclick = () => { inkColor = v; press($('#k-colors'), v); }; $('#k-colors').append(b);
 }
