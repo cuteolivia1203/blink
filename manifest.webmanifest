@@ -1,7 +1,7 @@
 {
-  "name": "記一下",
-  "short_name": "記一下",
-  "lang": "zh-Hant",
+  "name": "Quick Note",
+  "short_name": "Quick Note",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

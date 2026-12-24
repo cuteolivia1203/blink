@@ -3,9 +3,9 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const icon = id => { const t = document.createElement('template'); t.innerHTML = `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`; return t.content.firstChild; };
 
-const FONTS = { sans: ['黑體', 'var(--sans)'], serif: ['明體', '"Noto Serif TC","Songti TC",serif'], kai: ['楷體', '"LXGW WenKai TC","Kaiti TC",serif'], round: ['圓體', '"Chiron GoRound TC",ui-rounded,var(--sans)'] };
-const SIZES = { s: ['小', 15], m: ['中', 18], l: ['大', 22], xl: ['特大', 28] };
-const COLORS = { ink: ['黑', '#222222'], gray: ['灰', '#6A6862'], blue: ['藍', '#2743A6'], green: ['綠', '#2F6B47'], red: ['紅', '#B3402E'], purple: ['紫', '#70458A'] };
+const FONTS = { sans: ['Sans', 'var(--sans)'], serif: ['Serif', '"Noto Serif TC","Songti TC",serif'], kai: ['Brush', '"LXGW WenKai TC","Kaiti TC",serif'], round: ['Round', '"Chiron GoRound TC",ui-rounded,var(--sans)'] };
+const SIZES = { s: ['Small', 15], m: ['Medium', 18], l: ['Large', 22], xl: ['XL', 28] };
+const COLORS = { ink: ['Black', '#222222'], gray: ['Gray', '#6A6862'], blue: ['Blue', '#2743A6'], green: ['Green', '#2F6B47'], red: ['Red', '#B3402E'], purple: ['Purple', '#70458A'] };
 const own = (o, k, d) => Object.hasOwn(o, k) ? o[k] : o[d];
 const css = s => ({ fontFamily: own(FONTS, s?.font, 'sans')[1], fontSize: own(SIZES, s?.size, 'm')[1] + 'px', color: own(COLORS, s?.color, 'ink')[1] });
 
@@ -22,13 +22,13 @@ const tx = (mode, fn) => new Promise((ok, no) => {
   const r = fn(t.objectStore('items'), t.objectStore('media'));
   t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error);
 });
-const prefs = Object.assign({ tab: 'todo', style: { font: 'sans', size: 'm', color: 'ink' }, backup: 0 }, JSON.parse(localStorage.getItem('prefs') || '{}'));
+const prefs = Object.assign({ tab: 'todo', lang: 'zh-TW', style: { font: 'sans', size: 'm', color: 'ink' }, backup: 0 }, JSON.parse(localStorage.getItem('prefs') || '{}'));
 const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 let items = [];
 const active = cat => items.filter(i => i.status === 'active' && i.cat === cat).sort((a, b) => b.order - a.order);
-const failed = e => { console.error(e); toast(e?.name === 'QuotaExceededError' ? '手機空間不足，沒有存成功' : '沒有存成功，請再試一次'); };
+const failed = e => { console.error(e); toast(e?.name === 'QuotaExceededError' ? 'Not saved. Your phone is out of space' : 'Not saved. Please try again'); };
 const save = async (...list) => { try { await tx('readwrite', s => { list.forEach(i => s.put(i)); }); return true; } catch (e) { failed(e); return false; } };
 const purge = i => tx('readwrite', (s, m) => { s.delete(i.id); i.media.forEach(x => m.delete(x.id)); }).then(() => { items = items.filter(x => x !== i); }).catch(failed);
 
@@ -75,11 +75,11 @@ const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.pro
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function when(t) {
   const d = new Date(t), m = (Date.now() - t) / 60000;
-  if (m < 1) return '剛剛';
-  if (m < 60) return `${Math.floor(m)} 分鐘前`;
-  const hm = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (d.toDateString() === new Date().toDateString()) return `今天 ${hm}`;
-  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${Math.floor(m)} min ago`;
+  const hm = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (d.toDateString() === new Date().toDateString()) return `Today ${hm}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${hm}`;
 }
 function linkEl(url) {
   const u = safeUrl(url); if (!u) return null;
@@ -95,15 +95,15 @@ function content(it) {
     const row = el('div', 'thumbs');
     for (const m of it.media) {
       const t = el('div', 'thumb ' + m.kind);
-      if (/^data:image\//.test(m.thumb)) { const i = el('img'); i.src = m.thumb; i.alt = { ink: '手寫', photo: '照片', video: '影片' }[m.kind]; i.draggable = false; t.append(i); }
+      if (/^data:image\//.test(m.thumb)) { const i = el('img'); i.src = m.thumb; i.alt = { ink: 'Handwriting', photo: 'Photo', video: 'Video' }[m.kind]; i.draggable = false; t.append(i); }
       if (m.kind === 'video' || m.kind === 'audio') t.append(icon('play'));
-      if (m.kind === 'audio') t.append('錄音 ' + mmss(m.secs));
+      if (m.kind === 'audio') t.append('Audio ' + mmss(m.secs));
       row.append(t);
     }
     box.append(row);
   }
   const a = linkEl(it.url); if (a) box.append(a);
-  box.append(el('div', 'meta', [it.cat === 'buy' && it.qty, it.cat === 'buy' && it.shop, when(it.status === 'archived' ? it.done : it.created)].filter(Boolean).join('　')));
+  box.append(el('div', 'meta', [it.cat === 'buy' && it.qty, it.cat === 'buy' && it.shop, when(it.status === 'archived' ? it.done : it.created)].filter(Boolean).join(' · ')));
   return box;
 }
 function render() {
@@ -111,14 +111,14 @@ function render() {
     b.setAttribute('aria-pressed', b.dataset.tab === prefs.tab);
     b.querySelector('span').textContent = active(b.dataset.tab).length || '';
   });
-  $('#draft').placeholder = prefs.tab === 'buy' ? '要買什麼？' : '想到什麼？';
+  $('#draft').placeholder = prefs.tab === 'buy' ? 'What do you need?' : 'What\'s on your mind?';
   const list = active(prefs.tab);
   $('#empty').hidden = list.length > 0;
-  $('#empty').textContent = prefs.tab === 'buy' ? '還沒有要買的東西。\n想到就寫在下面。' : '現在沒有待辦。\n想到什麼就寫在下面。';
+  $('#empty').textContent = prefs.tab === 'buy' ? 'Nothing to buy yet.\nAdd something below.' : 'Nothing to do right now.\nAdd a thought below.';
   $('#list').replaceChildren(...list.map(it => {
     const li = el('li', 'item'); li.dataset.id = it.id;
     const face = el('div', 'face'); face.tabIndex = 0;
-    const tick = el('button', 'tick'); tick.ariaLabel = '完成並封存'; tick.append(icon('check'));
+    const tick = el('button', 'tick'); tick.ariaLabel = 'Done, archive'; tick.append(icon('check'));
     tick.onclick = () => finish(it, 'archived');
     face.append(tick, content(it));
     face.onkeydown = e => { if (e.key === 'Enter' && e.target === face) { e.preventDefault(); openEdit(it); } };
@@ -141,7 +141,7 @@ async function finish(it, status) {
   it.status = status; it.done = Date.now();
   if (!await save(it)) { Object.assign(it, before); render(); return; }
   render();
-  toast(status === 'archived' ? '已完成並封存' : '已刪除', async () => { Object.assign(it, before); await save(it); render(); renderArchive(); });
+  toast(status === 'archived' ? 'Archived' : 'Deleted', async () => { Object.assign(it, before); await save(it); render(); renderArchive(); });
   // Deleted items stay in storage, marked, until the undo window has passed; leftovers are cleared at next start.
   if (status === 'deleted') pending = () => purge(it);
 }
@@ -169,7 +169,7 @@ window.addEventListener('pointermove', e => {
   if (g.mode === 'swipe') {
     g.dx = dx; g.face.style.transform = `translateX(${dx}px)`;
     g.li.classList.toggle('right', dx > 0); g.li.classList.toggle('left', dx < 0);
-    g.li.firstChild.textContent = dx > 0 ? '完成並封存' : '刪除';
+    g.li.firstChild.textContent = dx > 0 ? 'Done' : 'Delete';
   } else moveDrag();
 });
 function endGesture(e) {
@@ -261,7 +261,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.close
 const press = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
 function styleControls(box, style, changed) {
   box.replaceChildren();
-  for (const [key, title, set] of [['font', '字型', FONTS], ['size', '大小', SIZES], ['color', '顏色', COLORS]]) {
+  for (const [key, title, set] of [['font', 'Font', FONTS], ['size', 'Size', SIZES], ['color', 'Color', COLORS]]) {
     const wrap = el('div'), row = el('div', key === 'color' ? 'swatches' : 'seg');
     for (const [v, [name, val]] of Object.entries(set)) {
       const b = el('button', '', key === 'color' ? null : name); b.dataset.v = v;
@@ -289,10 +289,10 @@ async function openEdit(it) {
   for (const m of it.media) {
     const blob = await getBlob(m.id).catch(() => null);
     if (cur !== it) return;
-    if (!blob) { $('#e-media').append(el('p', 'note', '這個檔案讀不到了')); continue; }
+    if (!blob) { $('#e-media').append(el('p', 'note', 'This file can\'t be opened')); continue; }
     const u = URL.createObjectURL(blob); urls.push(u);
     const n = el(m.kind === 'video' || m.kind === 'audio' ? m.kind : 'img');
-    if (n.tagName === 'IMG') n.alt = m.kind === 'ink' ? '手寫' : '照片'; else { n.controls = true; n.playsInline = true; n.preload = 'metadata'; }
+    if (n.tagName === 'IMG') n.alt = m.kind === 'ink' ? 'Handwriting' : 'Photo'; else { n.controls = true; n.playsInline = true; n.preload = 'metadata'; }
     n.src = u; $('#e-media').append(n);
   }
 }
@@ -349,7 +349,7 @@ cv.onpointermove = e => {
 cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId === stroke?.id) stroke = null; };
 $('#k-undo').onclick = () => { strokes.pop(); redraw(); };
 $('#k-clear').onclick = () => { strokes = []; redraw(); };
-$('#k-width').onclick = e => { inkW = inkW === 3 ? 7 : 3; e.target.textContent = inkW === 3 ? '細' : '粗'; };
+$('#k-width').onclick = e => { inkW = inkW === 3 ? 7 : 3; e.target.textContent = inkW === 3 ? 'Thin' : 'Thick'; };
 $('#k-save').onclick = async () => {
   const xs = strokes.flatMap(s => s.pts.map(p => p[0])), ys = strokes.flatMap(s => s.pts.map(p => p[1])), pad = 12;
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad, w = Math.max(...xs) - x + pad, h = Math.max(...ys) - y + pad;
@@ -380,12 +380,12 @@ async function setVoice(mode, why = '') {
   $('#v-save').disabled = mode === 'audio'; hint.textContent = why;
   if (mode === 'text') {
     box.value = '';
-    const r = s.sr = new SR(); r.lang = 'zh-TW'; r.interimResults = r.continuous = true;
+    const r = s.sr = new SR(); r.lang = prefs.lang; r.interimResults = r.continuous = true;
     r.onresult = e => { if (s.dead) return; clearTimeout(s.wait); hint.textContent = ''; box.value = [...e.results].map(x => x[0].transcript).join(''); };
-    r.onerror = e => { if (!s.dead && e.error !== 'aborted' && e.error !== 'no-speech') setVoice('audio', '現在無法轉成文字，已改用錄音。'); };
-    r.onend = () => { if (!s.dead) hint.textContent = box.value ? '可以直接修改文字。' : '沒有聽到聲音。再點一次「轉成文字」重試。'; };
-    s.wait = setTimeout(() => { hint.textContent = '沒有反應？可改用「錄音」，或用鍵盤上的麥克風。'; }, 6000);
-    try { r.start(); } catch { setVoice('audio', '現在無法轉成文字，已改用錄音。'); }
+    r.onerror = e => { if (!s.dead && e.error !== 'aborted' && e.error !== 'no-speech') setVoice('audio', 'Speech to text isn\'t available now. Recording audio instead.'); };
+    r.onend = () => { if (!s.dead) hint.textContent = box.value ? 'You can edit the text.' : 'Nothing heard. Tap “Speech to text” to try again.'; };
+    s.wait = setTimeout(() => { hint.textContent = 'Not working? Try “Record audio”, or the mic on your keyboard.'; }, 6000);
+    try { r.start(); } catch { setVoice('audio', 'Speech to text isn\'t available now. Recording audio instead.'); }
     return;
   }
   try {
@@ -395,13 +395,13 @@ async function setVoice(mode, why = '') {
     s.rec.ondataavailable = e => { if (e.data.size) s.chunks.push(e.data); };
     s.rec.start(); s.start = Date.now(); $('#v-save').disabled = false;
     s.timer = setInterval(() => { $('#v-time').textContent = mmss((Date.now() - s.start) / 1000); }, 250);
-  } catch { if (!s.dead) hint.textContent = '沒有麥克風權限。請到 iPhone 的「設定」允許使用麥克風，再試一次。'; }
+  } catch { if (!s.dead) hint.textContent = 'Microphone is off. Allow it in iPhone Settings, then try again.'; }
 }
 $('#v-mode').onclick = e => { if (e.target.dataset.v) setVoice(e.target.dataset.v); };
 $('#v-save').onclick = async () => {
   const s = v; if (!s) return;
   if (s.mode === 'text') {
-    const said = $('#v-text').value.trim(); if (!said) { $('#v-hint').textContent = '還沒有文字。'; return; }
+    const said = $('#v-text').value.trim(); if (!said) { $('#v-hint').textContent = 'No text yet.'; return; }
     if (await withDraft(raw => addItem(splitUrl([raw, said].filter(Boolean).join('\n'))))) $('#d-voice').close();
     return;
   }
@@ -423,7 +423,7 @@ $('#l-form').onsubmit = async e => {
   e.preventDefault();
   let u = $('#l-url').value.trim(); if (u && !/^[a-z][a-z\d+.-]*:/i.test(u)) u = 'https://' + u;
   const ok = safeUrl(u);
-  if (!ok || !ok.hostname.includes('.')) { $('#l-err').textContent = '這不是網址，請再檢查一次。'; return; }
+  if (!ok || !ok.hostname.includes('.')) { $('#l-err').textContent = 'That isn\'t a valid link. Please check it.'; return; }
   const note = $('#l-note').value.trim();
   if (await withDraft(raw => addItem({ text: [raw, note].filter(Boolean).join('\n'), url: ok.href }))) $('#d-link').close();
 };
@@ -434,10 +434,10 @@ function renderArchive() {
   $('#a-empty').hidden = list.length > 0;
   $('#a-list').replaceChildren(...list.map(it => {
     const li = el('li', 'arch'), ops = el('div', 'ops'), box = content(it); box.style.cssText = 'border:0;padding:0';
-    const back = el('button', '', '移回清單'), del = el('button', 'danger', '永久刪除');
+    const back = el('button', '', 'Move back'), del = el('button', 'danger', 'Delete forever');
     back.onclick = async () => { it.status = 'active'; it.done = 0; await save(it); render(); renderArchive(); };
     del.onclick = async () => {
-      if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = '再點一次確定刪除'; setTimeout(() => { delete del.dataset.sure; del.textContent = '永久刪除'; }, 3000); return; }
+      if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Tap again to delete'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete forever'; }, 3000); return; }
       await purge(it); renderArchive();
     };
     ops.append(back, del); li.append(box, ops); return li;
@@ -447,11 +447,12 @@ $('#openArchive').onclick = () => { renderArchive(); $('#d-archive').showModal()
 
 /* ---------- settings and backup ---------- */
 let backupFile = null;
-function resetBackup() { backupFile = null; $('#s-backup').textContent = '建立備份'; $('#s-last').textContent = prefs.backup ? '上次備份：' + new Date(prefs.backup).toLocaleDateString('zh-TW') : '還沒有備份過。'; }
+function resetBackup() { backupFile = null; $('#s-backup').textContent = 'Create backup'; $('#s-last').textContent = prefs.backup ? 'Last backup: ' + new Date(prefs.backup).toLocaleDateString('en-US', { dateStyle: 'medium' }) : 'No backup yet.'; }
 $('#openSettings').onclick = () => {
   const paint = () => { Object.assign($('#s-sample').style, css(prefs.style)); savePrefs(); };
-  styleControls($('#s-style'), prefs.style, paint); paint(); resetBackup(); $('#d-settings').showModal();
+  styleControls($('#s-style'), prefs.style, paint); paint(); press($('#s-lang'), prefs.lang); resetBackup(); $('#d-settings').showModal();
 };
+$('#s-lang').onclick = e => { const v = e.target.dataset.v; if (v) { prefs.lang = v; savePrefs(); press($('#s-lang'), v); } };
 const toData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 // One JSON record per line, so large videos never have to fit in a single string.
 async function buildBackup() {
@@ -465,15 +466,15 @@ async function buildBackup() {
 $('#s-backup').onclick = async () => {
   const b = $('#s-backup');
   if (!backupFile) { // iPhone only opens the share sheet straight from a tap, so building and saving are two taps
-    b.disabled = true; b.textContent = '準備中…';
-    try { backupFile = await buildBackup(); b.textContent = '儲存備份檔'; } catch (e) { console.error(e); resetBackup(); $('#s-last').textContent = '備份沒有成功，請再試一次。'; }
+    b.disabled = true; b.textContent = 'Preparing…';
+    try { backupFile = await buildBackup(); b.textContent = 'Save backup file'; } catch (e) { console.error(e); resetBackup(); $('#s-last').textContent = 'Backup failed. Please try again.'; }
     b.disabled = false; return;
   }
   try {
     if (navigator.canShare?.({ files: [backupFile] })) await navigator.share({ files: [backupFile] });
     else { const a = el('a'); a.href = URL.createObjectURL(backupFile); a.download = backupFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
     prefs.backup = Date.now(); savePrefs(); resetBackup();
-  } catch (e) { if (e.name !== 'AbortError') $('#s-last').textContent = '備份檔沒有存成功，請再試一次。'; }
+  } catch (e) { if (e.name !== 'AbortError') $('#s-last').textContent = 'The backup file wasn\'t saved. Please try again.'; }
 };
 $('#s-restore').onclick = () => $('#f-restore').click();
 const str = x => typeof x === 'string' ? x : '', num = x => Number.isFinite(x) ? x : 0;
@@ -486,7 +487,7 @@ function cleanItem(i) {
 }
 $('#f-restore').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const msg = $('#s-last'); msg.textContent = '還原中…';
+  const msg = $('#s-last'); msg.textContent = 'Restoring…';
   try {
     const add = [], have = new Set(items.map(i => i.id)), want = new Set(); let head = false, buf = '';
     const line = async l => {
@@ -505,8 +506,8 @@ $('#f-restore').onchange = async e => {
     if (!head) throw Error('format');
     if (add.length) await tx('readwrite', s => { add.forEach(i => s.put(i)); });
     items.push(...add); render();
-    msg.textContent = add.length ? `已還原 ${add.length} 項。` : '備份裡的項目都已經在這裡了。';
-  } catch (err) { console.error(err); msg.textContent = err.name === 'QuotaExceededError' ? '手機空間不足，還原沒有完成。' : '這不是可用的備份檔，內容沒有變動。'; }
+    msg.textContent = add.length ? `Restored ${add.length} item${add.length === 1 ? '' : 's'}.` : 'Everything in this backup is already here.';
+  } catch (err) { console.error(err); msg.textContent = err.name === 'QuotaExceededError' ? 'Your phone is out of space. The restore didn\'t finish.' : 'That isn\'t a valid backup file. Nothing was changed.'; }
 };
 
 /* ---------- start ---------- */
@@ -526,7 +527,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) commi
     db = await openDB();
     items = await tx('readonly', s => s.getAll());
     for (const i of items.filter(i => i.status === 'deleted')) await purge(i);
-  } catch (e) { console.error(e); toast('無法讀取資料，請關掉私密瀏覽再開一次'); return; }
+  } catch (e) { console.error(e); toast('Can\'t open your notes. Turn off Private Browsing and reopen'); return; }
   render();
   if (matchMedia('(pointer:fine)').matches) draft.focus();
 })();

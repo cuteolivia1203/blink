@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>記一下</title>
-<meta name="description" content="快速記下突然想到的事">
+<title>Quick Note</title>
+<meta name="description" content="Catch a thought before it slips away">
 <meta name="theme-color" content="#FAF9F6">
 <meta name="color-scheme" content="light">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="記一下">
+<meta name="apple-mobile-web-app-title" content="Quick Note">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -34,12 +34,12 @@
 
 <div id="app">
   <header>
-    <div class="tabs" role="group" aria-label="分類">
+    <div class="tabs" role="group" aria-label="List">
       <button data-tab="todo">To do <span></span></button>
       <button data-tab="buy">To buy <span></span></button>
     </div>
-    <button class="icon" id="openArchive" aria-label="已封存"><svg><use href="#i-box"/></svg></button>
-    <button class="icon" id="openSettings" aria-label="設定"><svg><use href="#i-gear"/></svg></button>
+    <button class="icon" id="openArchive" aria-label="Archive"><svg><use href="#i-box"/></svg></button>
+    <button class="icon" id="openSettings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </header>
 
   <main id="scroll">
@@ -49,83 +49,85 @@
 
   <footer>
     <form id="composer">
-      <textarea id="draft" rows="1" enterkeyhint="done" aria-label="新增一項"></textarea>
-      <button id="add" aria-label="加入" disabled><svg><use href="#i-up"/></svg></button>
+      <textarea id="draft" rows="1" enterkeyhint="done" aria-label="New item"></textarea>
+      <button id="add" aria-label="Add" disabled><svg><use href="#i-up"/></svg></button>
     </form>
     <div class="tools">
-      <button data-new="ink"><svg><use href="#i-pen"/></svg>手寫</button>
-      <button data-new="voice"><svg><use href="#i-mic"/></svg>語音</button>
-      <button data-new="photo"><svg><use href="#i-cam"/></svg>拍照</button>
-      <button data-new="video"><svg><use href="#i-vid"/></svg>錄影</button>
-      <button data-new="library"><svg><use href="#i-pic"/></svg>相簿</button>
-      <button data-new="link"><svg><use href="#i-link"/></svg>連結</button>
+      <button data-new="ink"><svg><use href="#i-pen"/></svg>Write</button>
+      <button data-new="voice"><svg><use href="#i-mic"/></svg>Voice</button>
+      <button data-new="photo"><svg><use href="#i-cam"/></svg>Photo</button>
+      <button data-new="video"><svg><use href="#i-vid"/></svg>Video</button>
+      <button data-new="library"><svg><use href="#i-pic"/></svg>Library</button>
+      <button data-new="link"><svg><use href="#i-link"/></svg>Link</button>
     </div>
   </footer>
 </div>
 
-<div id="toast" role="status" hidden><span></span><button>復原</button></div>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 
 <input type="file" id="f-photo" accept="image/*" capture="environment" hidden>
 <input type="file" id="f-video" accept="video/*" capture="environment" hidden>
 <input type="file" id="f-library" accept="image/*,video/*" multiple hidden>
 <input type="file" id="f-restore" hidden>
 
-<dialog id="d-edit" aria-label="編輯">
-  <div class="bar"><button data-close autofocus>完成</button><button id="e-top">移到最上</button></div>
+<dialog id="d-edit" aria-label="Edit">
+  <div class="bar"><button data-close autofocus>Done</button><button id="e-top">Move to top</button></div>
   <div class="body">
-    <textarea id="e-text" aria-label="內容" placeholder="加上文字"></textarea>
+    <textarea id="e-text" aria-label="Text" placeholder="Add text"></textarea>
     <div id="e-media"></div>
     <div id="e-link"></div>
     <div class="fields" id="e-buy">
-      <label>數量<input id="e-qty" autocomplete="off" placeholder="例如 2 包"></label>
-      <label>哪裡買<input id="e-shop" autocomplete="off" placeholder="例如 全聯"></label>
+      <label>Quantity<input id="e-qty" autocomplete="off" placeholder="e.g. 2 packs"></label>
+      <label>Where<input id="e-shop" autocomplete="off" placeholder="e.g. IKEA"></label>
     </div>
-    <div class="group"><h3>分類</h3><div class="seg" id="e-cat"><button data-v="todo">To do</button><button data-v="buy">To buy</button></div></div>
+    <div class="group"><h3>List</h3><div class="seg" id="e-cat"><button data-v="todo">To do</button><button data-v="buy">To buy</button></div></div>
     <div class="style" id="e-style"></div>
-    <div class="row"><button class="plain" id="e-archive">完成並封存</button><button class="plain danger" id="e-delete">刪除</button></div>
+    <div class="row"><button class="plain" id="e-archive">Done, archive</button><button class="plain danger" id="e-delete">Delete</button></div>
   </div>
 </dialog>
 
-<dialog id="d-ink" aria-label="手寫">
-  <div class="bar"><button data-close autofocus>取消</button><button id="k-save" class="strong">加入</button></div>
-  <canvas id="k-canvas" aria-label="手寫區"></canvas>
-  <div class="inkbar"><div id="k-colors" class="swatches"></div><button id="k-width">細</button><button id="k-undo">上一步</button><button id="k-clear">清除</button></div>
+<dialog id="d-ink" aria-label="Handwriting">
+  <div class="bar"><button data-close autofocus>Cancel</button><button id="k-save" class="strong">Add</button></div>
+  <canvas id="k-canvas" aria-label="Drawing area"></canvas>
+  <div class="inkbar"><div id="k-colors" class="swatches"></div><button id="k-width">Thin</button><button id="k-undo">Undo</button><button id="k-clear">Clear</button></div>
 </dialog>
 
-<dialog id="d-voice" class="sheet" aria-label="語音">
-  <div class="seg" id="v-mode"><button data-v="text" autofocus>轉成文字</button><button data-v="audio">錄音</button></div>
-  <textarea id="v-text" aria-label="辨識結果" placeholder="請說話…"></textarea>
+<dialog id="d-voice" class="sheet" aria-label="Voice">
+  <div class="seg" id="v-mode"><button data-v="text" autofocus>Speech to text</button><button data-v="audio">Record audio</button></div>
+  <textarea id="v-text" aria-label="Transcript" placeholder="Start talking…"></textarea>
   <p id="v-time">0:00</p>
   <p id="v-hint"></p>
-  <div class="row"><button class="plain" data-close>取消</button><button class="primary" id="v-save">加入</button></div>
+  <div class="row"><button class="plain" data-close>Cancel</button><button class="primary" id="v-save">Add</button></div>
 </dialog>
 
-<dialog id="d-link" class="sheet" aria-label="連結">
+<dialog id="d-link" class="sheet" aria-label="Link">
   <form id="l-form">
-    <label>網址<input id="l-url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="貼上網址" autofocus></label>
-    <label>備註<input id="l-note" autocomplete="off" placeholder="這是什麼？（可不填）"></label>
+    <label>Link<input id="l-url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Paste a link" autofocus></label>
+    <label>Note<input id="l-note" autocomplete="off" placeholder="What is it? (optional)"></label>
     <p id="l-err" class="err" role="alert"></p>
-    <div class="row"><button type="button" class="plain" data-close>取消</button><button class="primary">加入</button></div>
+    <div class="row"><button type="button" class="plain" data-close>Cancel</button><button class="primary">Add</button></div>
   </form>
 </dialog>
 
-<dialog id="d-archive" aria-label="已封存">
-  <div class="bar"><button data-close autofocus>返回</button><b>已封存</b></div>
-  <div class="body"><ul id="a-list"></ul><p id="a-empty">完成的項目會放在這裡。</p></div>
+<dialog id="d-archive" aria-label="Archive">
+  <div class="bar"><button data-close autofocus>Back</button><b>Archive</b></div>
+  <div class="body"><ul id="a-list"></ul><p id="a-empty">Finished items are kept here.</p></div>
 </dialog>
 
-<dialog id="d-settings" aria-label="設定">
-  <div class="bar"><button data-close autofocus>完成</button><b>設定</b></div>
+<dialog id="d-settings" aria-label="Settings">
+  <div class="bar"><button data-close autofocus>Done</button><b>Settings</b></div>
   <div class="body">
-    <h2>新項目的預設樣式</h2>
-    <p class="sample" id="s-sample">突然想到的事，先記一下</p>
+    <h2>Style for new items</h2>
+    <p class="sample" id="s-sample">Catch a thought before it slips away</p>
     <div class="style" id="s-style"></div>
-    <h2>備份</h2>
-    <p class="note">內容只存在這支手機。刪除桌面圖示會一起刪掉資料，請定期備份到「檔案」或 iCloud。</p>
+    <h2>Voice language</h2>
+    <div class="seg" id="s-lang"><button data-v="zh-TW">Chinese</button><button data-v="en-US">English</button></div>
+    <h2>Backup</h2>
+    <p class="note">Your notes are stored only on this phone. Removing the app icon deletes them, so save a backup to Files or iCloud regularly.</p>
     <p class="note" id="s-last"></p>
-    <div class="row"><button class="plain" id="s-backup">建立備份</button><button class="plain" id="s-restore">從備份還原</button></div>
-    <h2>操作</h2>
-    <p class="note">右滑完成並封存，左滑刪除，長按可拖曳排序，點一下可編輯。</p>
+    <div class="row"><button class="plain" id="s-backup">Create backup</button><button class="plain" id="s-restore">Restore backup</button></div>
+    <h2>Gestures</h2>
+    <p class="note">Swipe right to finish and archive. Swipe left to delete. Hold and drag to reorder. Tap to edit.</p>
   </div>
 </dialog>
 <script src="app.js"></script>
