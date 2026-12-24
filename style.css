@@ -36,9 +36,11 @@ main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-ove
 .item.drag{z-index:2;overflow:visible}
 .item.drag .face{background:var(--card);box-shadow:0 6px 24px rgba(34,34,34,.16)}
 .tick{flex:none;width:44px;height:52px;display:grid;place-items:center;color:transparent}
-.tick::before{content:"";grid-area:1/1;width:22px;height:22px;border:1.5px solid #8D8A82;border-radius:50%}
-.tick svg{grid-area:1/1;width:16px;height:16px}
-.tick:active{color:var(--done)}
+.tick::before{content:"";grid-area:1/1;width:22px;height:22px;border:2px solid #85827A;border-radius:6px;background:var(--card)}
+.item.on .tick{color:#fff}
+.item.on .tick::before{background:var(--accent);border-color:var(--accent)}
+.item.on .face{background:#EAF2FB}
+.tick svg{grid-area:1/1;width:17px;height:17px;stroke-width:3;position:relative}
 .main{flex:1;min-width:0;padding:13px 0;border-bottom:1px solid var(--line)}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
 .meta{font-size:13px;color:var(--soft);margin-top:3px}
@@ -65,6 +67,12 @@ footer{background:var(--card);border-top:1px solid var(--line);padding:10px 12px
 .tools button{display:grid;justify-items:center;gap:2px;padding:8px 0 6px;font-size:12px;color:#4A4843}
 .tools button:active{color:var(--accent)}
 
+#picked{background:var(--card);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:14px 16px calc(var(--bottom) + 14px)}
+#picked button{min-height:50px;border-radius:10px;padding:0 18px;font-weight:600}
+#p-cancel{color:var(--accent);padding:0 6px 0 0!important;font-weight:400!important}
+#p-count{flex:1;font-size:15px;color:var(--soft);white-space:nowrap}
+#p-delete{background:var(--danger);color:#fff}
+@media (max-width:365px){#picked{gap:6px;padding-left:12px;padding-right:12px}#picked button{padding:0 9px;font-size:16px}#p-count{font-size:13px}}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 140px);background:var(--ink);color:#fff;border-radius:10px;padding:0 16px;display:flex;align-items:center;gap:16px;min-height:44px;font-size:15px;z-index:9;max-width:calc(100% - 32px)}
 #toast button{font-weight:600;min-height:44px;white-space:nowrap}
 

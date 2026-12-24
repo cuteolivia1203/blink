@@ -48,6 +48,10 @@
     <p id="empty" hidden></p>
   </main>
 
+  <div id="picked" role="toolbar" aria-label="Selected items" hidden>
+    <button id="p-cancel">Cancel</button><span id="p-count" role="status"></span>
+    <button id="p-archive" class="plain">Archive</button><button id="p-delete">Delete</button>
+  </div>
   <footer>
     <form id="composer">
       <textarea id="draft" rows="1" enterkeyhint="done" aria-label="New item"></textarea>
@@ -84,7 +88,7 @@
     </div>
     <div class="group"><h3>List</h3><div class="seg" id="e-cat"><button data-v="todo">Notes</button><button data-v="buy">To buy</button></div></div>
     <div class="style" id="e-style"></div>
-    <div class="row"><button class="plain" id="e-archive">Done, archive</button><button class="plain danger" id="e-delete">Delete</button></div>
+    <div class="row"><button class="plain" id="e-archive">Archive</button><button class="plain danger" id="e-delete">Delete</button></div>
   </div>
 </dialog>
 
@@ -129,7 +133,7 @@
     <p class="note" id="s-last"></p>
     <div class="row"><button class="plain" id="s-backup">Create backup</button><button class="plain" id="s-restore">Restore backup</button></div>
     <h2>Gestures</h2>
-    <p class="note">Swipe right to finish and archive. Swipe left to delete. Hold and drag to reorder. Tap to edit.</p>
+    <p class="note">Tap the box to select one or more items, then choose Delete or Archive. Swipe right to archive, swipe left to delete. Hold and drag to reorder. Tap the text to edit.</p>
   </div>
 </dialog>
 <script src="app.js"></script>

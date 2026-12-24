@@ -118,32 +118,47 @@ function render() {
   $('#list').replaceChildren(...list.map(it => {
     const li = el('li', 'item'); li.dataset.id = it.id;
     const face = el('div', 'face'); face.tabIndex = 0;
-    const tick = el('button', 'tick'); tick.ariaLabel = 'Done, archive'; tick.append(icon('check'));
-    tick.onclick = () => finish(it, 'archived');
+    const tick = el('button', 'tick'); tick.ariaLabel = 'Select'; tick.setAttribute('role', 'checkbox'); tick.append(icon('check'));
+    tick.onclick = () => { picked.has(it.id) ? picked.delete(it.id) : picked.add(it.id); draft.blur(); showPicked(); };
     face.append(tick, content(it));
     face.onkeydown = e => { if (e.key === 'Enter' && e.target === face) { e.preventDefault(); openEdit(it); } };
     li.append(el('div', 'under'), face);
     return li;
   }));
+  showPicked();
 }
+
+/* ---------- select ---------- */
+const picked = new Set();
+const pickedItems = () => active(prefs.tab).filter(i => picked.has(i.id));
+function showPicked() {
+  const n = pickedItems().length;
+  document.querySelectorAll('#list .item').forEach(li => { const on = picked.has(li.dataset.id); li.classList.toggle('on', on); li.querySelector('.tick').setAttribute('aria-checked', on); });
+  $('#picked').hidden = !n; $('#app footer').hidden = !!n; $('#p-count').textContent = `${n} selected`;
+}
+$('#p-cancel').onclick = () => { picked.clear(); showPicked(); };
+$('#p-delete').onclick = () => finish(pickedItems(), 'deleted');
+$('#p-archive').onclick = () => finish(pickedItems(), 'archived');
 
 /* ---------- finish / delete / undo ---------- */
 let toastTimer, pending;
 function toast(text, undo) {
   clearTimeout(toastTimer); pending?.(); pending = null;
-  const t = $('#toast'); t.firstElementChild.textContent = text; t.lastElementChild.hidden = !undo;
+  const t = $('#toast'); t.firstElementChild.textContent = text[0].toUpperCase() + text.slice(1); t.lastElementChild.hidden = !undo;
   t.lastElementChild.onclick = () => { clearTimeout(toastTimer); pending = null; t.hidden = true; undo(); };
   t.hidden = false;
   toastTimer = setTimeout(() => { t.hidden = true; pending?.(); pending = null; }, 5000);
 }
-async function finish(it, status) {
-  const before = { status: it.status, done: it.done };
-  it.status = status; it.done = Date.now();
-  if (!await save(it)) { Object.assign(it, before); render(); return; }
-  render();
-  toast(status === 'archived' ? 'Archived' : 'Deleted', async () => { Object.assign(it, before); await save(it); render(); renderArchive(); });
+async function finish(what, status) {
+  const list = [what].flat(), before = list.map(i => ({ status: i.status, done: i.done }));
+  if (!list.length) return;
+  const back = () => list.forEach((i, n) => Object.assign(i, before[n]));
+  list.forEach(i => { i.status = status; i.done = Date.now(); });
+  if (!await save(...list)) { back(); render(); return; }
+  list.forEach(i => picked.delete(i.id)); render();
+  toast((list.length > 1 ? list.length + ' items ' : '') + (status === 'archived' ? 'archived' : 'deleted'), async () => { back(); await save(...list); render(); renderArchive(); });
   // Deleted items stay in storage, marked, until the undo window has passed; leftovers are cleared at next start.
-  if (status === 'deleted') pending = () => purge(it);
+  if (status === 'deleted') pending = () => list.forEach(purge);
 }
 
 /* ---------- swipe, long-press sort, tap ---------- */
@@ -169,7 +184,7 @@ window.addEventListener('pointermove', e => {
   if (g.mode === 'swipe') {
     g.dx = dx; g.face.style.transform = `translateX(${dx}px)`;
     g.li.classList.toggle('right', dx > 0); g.li.classList.toggle('left', dx < 0);
-    g.li.firstChild.textContent = dx > 0 ? 'Done' : 'Delete';
+    g.li.firstChild.textContent = dx > 0 ? 'Archive' : 'Delete';
   } else moveDrag();
 });
 function endGesture(e) {
@@ -254,7 +269,7 @@ for (const k of ['photo', 'video', 'library']) $('#f-' + k).onchange = async e =
   e.target.value = '';
   if (files.length) await addWithDraft(files);
 };
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { prefs.tab = b.dataset.tab; savePrefs(); render(); scroller.scrollTop = 0; });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { prefs.tab = b.dataset.tab; picked.clear(); savePrefs(); render(); scroller.scrollTop = 0; });
 
 /* ---------- shared controls ---------- */
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -552,6 +567,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) commi
 })();
 if ('serviceWorker' in navigator) {
   const had = navigator.serviceWorker.controller; // show a new version right away, unless something is being written
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !g && !draft.value && !document.querySelector('dialog[open]')) location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !g && !picked.size && !draft.value && !document.querySelector('dialog[open]')) location.reload(); });
   navigator.serviceWorker.register('sw.js').catch(console.error);
 }
