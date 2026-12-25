@@ -24,6 +24,45 @@ const tx = (mode, fn) => new Promise((ok, no) => {
 });
 const prefs = Object.assign({ tab: 'todo', lang: 'zh-TW', style: { font: 'sans', size: 'm', color: 'ink' }, backup: 0 }, JSON.parse(localStorage.getItem('prefs') || '{}'));
 const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs));
+
+/* ---------- theme: two colours in, readable shades out ---------- */
+const MILK = '#E9E6DD';
+const THEMES = { sakura: ['Sakura', '#F4B8C6', '#8F3F58'], chick: ['Chick', '#FBE9A9', '#6E4F0A'], sky: ['Baby blue', '#B9DCF2', '#2E5C78'], grass: ['Grass', '#CFE3A8', '#47601F'] };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((n, i) => Math.round(n + (y[i] - n) * t).toString(16).padStart(2, '0')).join(''); };
+const lum = h => { const c = rgb(h).map(n => (n /= 255) <= .03928 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const shift = (c, to, ok) => { let r = c; for (let t = .02; !ok(r) && t <= 1; t += .02) r = mix(c, to, t); return r; };
+function shades(fill, base, deep = fill) {
+  const bar = shift(base, '#ffffff', c => contrast(c, '#5B5953') >= 4.5);
+  const bg = bar === MILK ? '#FAF9F6' : mix(bar, '#ffffff', .8), tint = mix(fill, bg, .72);
+  const accent = shift(deep, '#000000', c => Math.min(contrast(c, bg), contrast(c, tint)) >= 4.5);
+  const on = contrast('#ffffff', fill) >= 4.5 ? '#ffffff' : shift(accent, '#000000', c => contrast(c, fill) >= 4.5);
+  return { bar, bg, tint, accent, on, fill, edge: mix(fill, '#000000', .16) };
+}
+const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+function customColors() { const c = prefs.custom || {}; return [isHex(c.fill) ? c.fill : THEMES.sakura[1], isHex(c.base) ? c.base : MILK]; }
+function applyTheme() {
+  const t = Object.hasOwn(THEMES, prefs.theme) ? THEMES[prefs.theme] : prefs.theme === 'custom' ? null : THEMES.sakura;
+  const s = t ? shades(t[1], MILK, t[2]) : shades(...customColors());
+  for (const [k, c] of Object.entries(s)) document.documentElement.style.setProperty('--' + k, c);
+  $('meta[name=theme-color]').content = s.bar;
+}
+applyTheme();
+function themeControls() {
+  const now = prefs.theme === 'custom' || Object.hasOwn(THEMES, prefs.theme) ? prefs.theme : 'sakura', [fill, base] = customColors();
+  $('#t-list').replaceChildren(...[...Object.entries(THEMES).map(([k, t]) => [k, t[0], t[1], MILK]), ['custom', 'Custom', fill, base]].map(([k, name, c, b]) => {
+    const n = document.createElement('button');
+    n.textContent = name; n.style.setProperty('--c', c); n.style.setProperty('--b', b); n.setAttribute('aria-pressed', k === now);
+    n.onclick = () => { prefs.theme = k; savePrefs(); applyTheme(); themeControls(); $('#t-list [aria-pressed=true]').focus({ focusVisible: false }); };
+    return n;
+  }));
+  $('#t-custom').hidden = now !== 'custom'; $('#t-fill').value = fill; $('#t-base').value = base;
+}
+$('#t-fill').oninput = $('#t-base').oninput = () => {
+  prefs.custom = { fill: $('#t-fill').value, base: $('#t-base').value }; savePrefs(); applyTheme();
+  const n = $('#t-list').lastElementChild; n.style.setProperty('--c', prefs.custom.fill); n.style.setProperty('--b', prefs.custom.base);
+};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 let items = [];
@@ -494,6 +533,7 @@ $('#openArchive').onclick = () => { renderArchive(); $('#d-archive').showModal()
 let backupFile = null;
 function resetBackup() { backupFile = null; $('#s-backup').textContent = 'Create backup'; $('#s-last').textContent = prefs.backup ? 'Last backup: ' + new Date(prefs.backup).toLocaleDateString('en-US', { dateStyle: 'medium' }) : 'No backup yet.'; }
 $('#openSettings').onclick = () => {
+  themeControls();
   const paint = () => { Object.assign($('#s-sample').style, css(prefs.style)); savePrefs(); };
   styleControls($('#s-style'), prefs.style, paint); paint(); press($('#s-lang'), prefs.lang); resetBackup(); $('#d-settings').showModal();
 };
