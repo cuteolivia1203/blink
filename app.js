@@ -260,15 +260,26 @@ $('#composer').onsubmit = e => { e.preventDefault(); submit(); };
 $('#add').onpointerdown = e => e.preventDefault(); // keep the keyboard open for the next note
 // Whatever is already typed becomes the caption of the photo, drawing or recording.
 const addWithDraft = files => withDraft(raw => addItem({ ...splitUrl(raw), files }));
+// The tool in use is lifted and blue until its screen closes, the photo is in, or typing stops.
+let tool = '';
+function setTool(k) { tool = k; document.querySelectorAll('[data-new]').forEach(b => b.setAttribute('aria-pressed', b.dataset.new === k)); }
+const endTool = () => setTool(document.activeElement === draft ? 'type' : '');
+draft.addEventListener('focus', () => setTool('type'));
+draft.addEventListener('blur', () => { if (tool === 'type') setTool(''); });
+for (const d of ['ink', 'voice', 'link']) $('#d-' + d).addEventListener('close', endTool);
+document.addEventListener('pointerdown', e => { if (['photo', 'video', 'library'].includes(tool) && !e.target.closest('.tools')) endTool(); });
 document.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
-  const k = b.dataset.new;
+  const k = b.dataset.new; if (k !== 'type') draft.blur(); setTool(k);
   if (k === 'type') draft.focus(); else if (k === 'ink') openInk(); else if (k === 'voice') openVoice(); else if (k === 'link') openLink(); else $('#f-' + k).click();
 });
 for (const k of ['photo', 'video', 'library']) $('#f-' + k).onchange = async e => {
   const files = [...e.target.files].map(f => ({ kind: f.type.startsWith('video') ? 'video' : 'photo', blob: f }));
   e.target.value = '';
   if (files.length) await addWithDraft(files);
+  if (tool === k) endTool();
 };
+for (const k of ['photo', 'video', 'library']) $('#f-' + k).addEventListener('cancel', endTool);
+setTool('');
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { prefs.tab = b.dataset.tab; picked.clear(); savePrefs(); render(); scroller.scrollTop = 0; });
 
 /* ---------- shared controls ---------- */
